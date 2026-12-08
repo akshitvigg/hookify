@@ -20,7 +20,7 @@ app.all("/{*splat}", (req, res) => {
         }
         pendingRequest.delete(requestId);
     }, 30000);
-    pendingRequest.set(requestId, { res, timer });
+    pendingRequest.set(requestId, { res, timer, ws: activeAgent });
     let bodyChunks = [];
     req.on('data', (chunks) => {
         bodyChunks.push(chunks);
@@ -57,7 +57,7 @@ wss.on('connection', (ws) => {
     console.log("Agent connected to the tunnel");
     if (activeAgent) {
         console.log("Replacing existing active agent...");
-        activeAgent.close();
+        activeAgent.close(4000, "replaced by new agent");
     }
     activeAgent = ws;
     ws.on('message', (data) => {
@@ -73,6 +73,7 @@ wss.on('connection', (ws) => {
             if (type === "ping") {
                 console.log("received ping");
                 ws.send(JSON.stringify({ type: "pong" }));
+                return;
             }
             const vistorRes = pendingRequest.get(id);
             if (vistorRes) {
@@ -91,18 +92,20 @@ wss.on('connection', (ws) => {
         }
     });
     ws.on('close', () => {
-        if (activeAgent !== ws)
-            return;
-        activeAgent = null;
-        for (const [id, reqObj] of pendingRequest) {
-            clearTimeout(reqObj.timer);
-            reqObj.res.status(502).send("Agent disconnected mid-request");
-            pendingRequest.delete(id);
+        if (activeAgent === ws) {
+            activeAgent = null;
+        }
+        for (const [id, reqObj] of pendingRequest.entries()) {
+            if (reqObj.ws === ws) {
+                clearTimeout(reqObj.timer);
+                reqObj.res.status(502).send("Agent disconnected");
+                pendingRequest.delete(id);
+            }
         }
     });
 });
 const PORT = Number(process.env.PORT) || 4000;
 server.listen(PORT, () => {
-    console.log("Relay server running on ", process.env.PORT);
+    console.log("Relay server running on ", PORT);
 });
 //# sourceMappingURL=relay.js.map
