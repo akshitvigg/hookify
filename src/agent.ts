@@ -10,7 +10,7 @@ program
   .version('1.0.0')
   .option('-p, --port <number>', 'port of your local app')
   .option('-s, --server <url>', 'server url', 'ws://localhost:4000')
-  .option('-t, --token <value>', 'token', process.env.MYTUNNEL_TOKEN)
+  .option('-t, --token <value>', 'token', process.env.TUNNEL_TOKEN)
 
 program.parse(process.argv);
 
@@ -47,7 +47,12 @@ function connect() {
 
   if (shuttingDown) return;
 
-  const ws = new WebSocket(`${serverUrl}/_tunnel`)
+  const ws = new WebSocket(`${serverUrl}/_tunnel`, {
+    headers: {
+      Authorization: `Bearer ${process.env.TUNNEL_TOKEN}`
+    }
+  })
+
   activeWs = ws;
 
   ws.on('open', () => {
@@ -121,6 +126,11 @@ function connect() {
 
     if (code === 4000) {
       console.log("Another agent took over this tunnel. Exiting")
+      process.exit(1);
+    }
+
+    if (code === 40001) {
+      console.log("Invalid token")
       process.exit(1);
     }
 

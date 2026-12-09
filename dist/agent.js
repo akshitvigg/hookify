@@ -9,7 +9,7 @@ program
     .version('1.0.0')
     .option('-p, --port <number>', 'port of your local app')
     .option('-s, --server <url>', 'server url', 'ws://localhost:4000')
-    .option('-t, --token <value>', 'token', process.env.TOKEN);
+    .option('-t, --token <value>', 'token', process.env.MYTUNNEL_TOKEN);
 program.parse(process.argv);
 const options = program.opts();
 const port = Number(options.port);
