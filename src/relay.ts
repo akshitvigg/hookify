@@ -2,11 +2,28 @@ import express from "express"
 import { createServer } from "http"
 import { WebSocketServer, WebSocket } from "ws";
 import "dotenv/config"
+import { timingSafeEqual } from "crypto";
+
+const TUNNEL_TOKEN = process.env.MYTUNNEL_TOKEN;
+
+if (!TUNNEL_TOKEN) {
+  console.error("Token is not set");
+  process.exit(1);
+}
 
 const app = express();
 const server = createServer(app)
 
 const wss = new WebSocketServer({ server, path: "/_tunnel" })
+
+
+function tokenMatches(received: string | undefined): boolean {
+  if (!received || !TUNNEL_TOKEN) return false;
+
+  const a = Buffer.from(received);
+  const b = Buffer.from(`Bearer ${TUNNEL_TOKEN}`)
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 let activeAgent: WebSocket | null = null;
 const pendingRequest = new Map<string, any>();
@@ -69,8 +86,17 @@ app.all("/{*splat}", (req, res) => {
   })
 })
 
-wss.on('connection', (ws: WebSocket) => {
+
+
+wss.on('connection', (ws: WebSocket, req) => {
+
+  if (!tokenMatches(req.headers.authorization)) {
+    ws.close(4001, "unauthorized");
+    return
+  }
+
   console.log("Agent connected to the tunnel")
+
   if (activeAgent) {
     console.log("Replacing existing active agent...")
     activeAgent.close(4000, "replaced by new agent");
