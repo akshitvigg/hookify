@@ -142,6 +142,8 @@ function connect() {
   })
 
   ws.on('close', (code) => {
+    console.log("code received: ", code);
+
     clearInterval(pingInterval!)
 
     if (pingTimeout) clearTimeout(pingTimeout)
