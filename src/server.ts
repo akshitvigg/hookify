@@ -6,10 +6,12 @@ const app = express()
 app.use(express.json())
 app.use(express.static(path.join(import.meta.dirname, "../public/")))
 
+// default endpoint
 app.get("/", (_, res) => {
   res.send("Hello from my local app on port 3000!")
 })
 
+// time endpoint
 app.get("/time", (_, res) => {
   setTimeout(() => {
     res.send("40 sec pass")
