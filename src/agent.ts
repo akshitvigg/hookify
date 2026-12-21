@@ -30,6 +30,7 @@ program
   .option("-p, --port <number>", "port of your local app")
   .option("-s, --server <url>", "server url", "ws://localhost:4000")
   .option("-t, --token <value>", "auth token (or set MYTUNNEL_TOKEN)")
+  .option('-n, --name <name>', 'tunnel name (lowercase letters, numbers, hyphens, 3-32 chars)')
 
 program.parse(process.argv)
 
@@ -40,6 +41,13 @@ const token: string | undefined = options.token || process.env.MYTUNNEL_TOKEN
 if (!token) {
   console.error("error: token not provided. Use --token <value> or set MYTUNNEL_TOKEN")
   process.exit(1)
+}
+
+const tunnelName = options.name.trim();
+
+if (!tunnelName || !/^[a-z0-9-]{3,32}$/.test(tunnelName)) {
+  console.error("error: --name must be 3-32 chars using lowercase letters, numbers, or hyphens");
+  process.exit(1);
 }
 
 if (!options.port || !Number.isInteger(port) || port < 1 || port > 65535) {
