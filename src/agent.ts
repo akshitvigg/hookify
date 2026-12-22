@@ -43,12 +43,14 @@ if (!token) {
   process.exit(1)
 }
 
-const tunnelName = options.name.trim();
+
+const tunnelName = options.name?.trim() ?? "";
 
 if (!tunnelName || !/^[a-z0-9-]{3,32}$/.test(tunnelName)) {
   console.error("error: --name must be 3-32 chars using lowercase letters, numbers, or hyphens");
   process.exit(1);
 }
+
 
 if (!options.port || !Number.isInteger(port) || port < 1 || port > 65535) {
   console.error("error: port must be a number between 1 and 65535")
@@ -84,6 +86,7 @@ function connect() {
   const ws = new WebSocket(`${serverUrl}/_tunnel`, {
     headers: {
       authorization: `Bearer ${token}`,
+      'x-tunnel-name': tunnelName
     },
   })
 
@@ -104,6 +107,9 @@ function connect() {
   })
 
   ws.on("open", () => {
+    const publicBase = serverUrl.replace(/^wss:/, "https:").replace(/^ws:/, "http:")
+    console.log(`Tunnel live: ${publicBase}/t/${name}`)
+
     console.log(`Connected to tunnel server at ${serverUrl}`)
     backOffDelay = 1000
 
@@ -178,7 +184,7 @@ function connect() {
     if (pingTimeout) clearTimeout(pingTimeout)
 
     if (code === 4000) {
-      console.log("Another agent took over this tunnel. Exiting.")
+      console.log("Another agent is using this tunnel name. Exiting.")
       process.exit(1)
     }
 
