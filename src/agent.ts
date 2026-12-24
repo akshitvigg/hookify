@@ -102,13 +102,22 @@ function connect() {
       process.exit(1)
     }
 
+    if (res.statusCode === 400 || res.statusCode === 403) {
+      console.error(
+        res.statusCode === 403
+          ? "That tunnel name is reserved. Pick another with --name."
+          : "The server rejected the tunnel name."
+      )
+      process.exit(1)
+    }
+
     console.error(`Server refused the connection (HTTP ${res.statusCode})`)
     ws.terminate() // fires 'close', which schedules the reconnect
   })
 
   ws.on("open", () => {
     const publicBase = serverUrl.replace(/^wss:/, "https:").replace(/^ws:/, "http:")
-    console.log(`Tunnel live: ${publicBase}/t/${tunnelName}`)
+    console.log(`Tunnel live: ${publicBase}/t/${tunnelName}/`)
 
     console.log(`Connected to tunnel server at ${serverUrl}`)
     backOffDelay = 1000

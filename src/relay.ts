@@ -54,7 +54,7 @@ app.all("/{*splat}", (req, res) => {
     pendingRequest.delete(requestId)
   }, 30000)
 
-  pendingRequest.set(requestId, { res, timer, ws: agent, name })
+  pendingRequest.set(requestId, { res, timer, ws: agent })
 
   const bodyChunks: Buffer[] = []
 
@@ -132,7 +132,7 @@ server.on("upgrade", (req, socket, head) => {
 })
 
 wss.on("connection", (ws: WebSocket, _req: IncomingMessage, name: string) => {
-  console.log("Agent connected to the tunnel")
+  console.log(`Agent connected: ${name}`)
   const existing = agents.get(name);
 
   if (existing) {
