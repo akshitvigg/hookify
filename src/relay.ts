@@ -1,5 +1,5 @@
 import express from "express"
-import { createServer } from "http"
+import { createServer, IncomingMessage } from "http"
 import { WebSocketServer, WebSocket } from "ws"
 import "dotenv/config"
 import { timingSafeEqual } from "crypto"
@@ -25,19 +25,22 @@ const app = express()
 const server = createServer(app)
 const wss = new WebSocketServer({ noServer: true })
 
-let activeAgent: WebSocket | null = null
+const agents = new Map<string, WebSocket>();
+const RESERVED_NAMES = new Set(["t", "hook", "dashboard", "api", "auth", "_tunnel", "_health"])
+const NAME_REGEX = /^[a-z0-9-]{3,32}$/;
 const pendingRequest = new Map<string, any>()
 
 // health check (must come before the catch-all) 
 app.get("/_health", (_req, res) => {
-  res.json({ ok: true, agentConnected: activeAgent !== null })
+  res.json({ ok: true, agents: [...agents.keys()] })
 })
 
 // visitor requests 
 app.all("/{*splat}", (req, res) => {
   console.log(`Incoming HTTP request: ${req.method} ${req.url}`)
 
-  if (!activeAgent) {
+  const agent = [...agents.values()][0];
+  if (!agent) {
     return res.status(502).send("Tunnel offline: No agent connected")
   }
 
@@ -51,7 +54,7 @@ app.all("/{*splat}", (req, res) => {
     pendingRequest.delete(requestId)
   }, 30000)
 
-  pendingRequest.set(requestId, { res, timer, ws: activeAgent })
+  pendingRequest.set(requestId, { res, timer, ws: agent, name })
 
   const bodyChunks: Buffer[] = []
 
@@ -81,13 +84,13 @@ app.all("/{*splat}", (req, res) => {
       base64Body,
     }
 
-    if (activeAgent?.readyState !== WebSocket.OPEN) {
+    if (agent?.readyState !== WebSocket.OPEN) {
       clearTimeout(timer)
       pendingRequest.delete(requestId)
       return res.status(502).send("Tunnel offline")
     }
 
-    activeAgent.send(JSON.stringify(payload))
+    agent.send(JSON.stringify(payload))
   })
 })
 
@@ -108,20 +111,36 @@ server.on("upgrade", (req, socket, head) => {
     return
   }
 
+  const rawName = req.headers["x-tunnel-name"];
+  const name = typeof rawName === "string" ? rawName.trim() : "";
+
+  if (!name || !NAME_REGEX.test(name)) {
+    socket.write("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+    socket.destroy();
+    return;
+  }
+
+  if (RESERVED_NAMES.has(name)) {
+    socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+    socket.destroy();
+    return;
+  }
+
   wss.handleUpgrade(req, socket, head, (ws) => {
-    wss.emit("connection", ws, req)
+    wss.emit("connection", ws, req, name)
   })
 })
 
-wss.on("connection", (ws: WebSocket) => {
+wss.on("connection", (ws: WebSocket, _req: IncomingMessage, name: string) => {
   console.log("Agent connected to the tunnel")
+  const existing = agents.get(name);
 
-  if (activeAgent) {
-    console.log("Replacing existing active agent...")
-    activeAgent.close(4000, "replaced by new agent")
+  if (existing) {
+    console.log(`Replacing existing agent for tunnel: ${name}`);
+    existing.close(4000, "replaced by new agent");
   }
+  agents.set(name, ws);
 
-  activeAgent = ws
 
   ws.on("message", (data: Buffer) => {
     try {
@@ -162,8 +181,9 @@ wss.on("connection", (ws: WebSocket) => {
   })
 
   ws.on("close", () => {
-    if (activeAgent === ws) {
-      activeAgent = null
+
+    if (agents.get(name) === ws) {
+      agents.delete(name);
     }
 
     // fail only the requests that belonged to this socket

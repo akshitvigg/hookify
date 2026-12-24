@@ -108,7 +108,7 @@ function connect() {
 
   ws.on("open", () => {
     const publicBase = serverUrl.replace(/^wss:/, "https:").replace(/^ws:/, "http:")
-    console.log(`Tunnel live: ${publicBase}/t/${name}`)
+    console.log(`Tunnel live: ${publicBase}/t/${tunnelName}`)
 
     console.log(`Connected to tunnel server at ${serverUrl}`)
     backOffDelay = 1000
